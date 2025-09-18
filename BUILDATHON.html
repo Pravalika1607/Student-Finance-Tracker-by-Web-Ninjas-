@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🎓 Student Finance Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f9;
+      margin: 0;
+      padding: 0;
+      color: #2c3e50;
+    }
+    header {
+      background: #2ecc71;
+      color: white;
+      padding: 1rem;
+      text-align: center;
+    }
+    main {
+      padding: 1rem 2rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    section {
+      background: #fff;
+      padding: 1rem;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      flex: 1 1 300px;
+    }
+    h2 {
+      margin-top: 0;
+      color: #27ae60;
+    }
+    input, select, button {
+      margin: 0.3rem 0;
+      padding: 0.6rem;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      width: 100%;
+    }
+    button {
+      background: #2ecc71;
+      color: white;
+      cursor: pointer;
+      border: none;
+      transition: 0.3s;
+    }
+    button:hover { background: #27ae60; }
+    .transaction-list {
+      max-height: 250px;
+      overflow-y: auto;
+    }
+    .transaction {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.5rem;
+      border-bottom: 1px solid #eee;
+    }
+    .income { color: #27ae60; }
+    .expense { color: #e74c3c; }
+    .progress-bar {
+      background: #ddd;
+      border-radius: 20px;
+      overflow: hidden;
+      height: 20px;
+      margin: 10px 0;
+    }
+    .progress {
+      background: #2ecc71;
+      height: 100%;
+      width: 0;
+      transition: width 0.5s;
+    }
+    footer {
+      background: #f1f1f1;
+      text-align: center;
+      padding: 0.8rem;
+      margin-top: 1rem;
+    }
+    /* Dark Mode */
+    body.dark {
+      background: #1e272e;
+      color: #f5f6fa;
+    }
+    body.dark header { background: #2d3436; }
+    body.dark section { background: #2f3640; }
+    body.dark footer { background: #2d3436; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎓 Student Finance Tracker</h1>
+    <button onclick="toggleDarkMode()">🌙 Toggle Dark Mode</button>
+  </header>
+
+  <main>
+    <!-- Add Transaction -->
+    <section>
+      <h2>Add Income/Expense</h2>
+      <form id="transactionForm">
+        <select id="type">
+          <option value="income">Income</option>
+          <option value="expense">Expense</option>
+        </select>
+        <input type="text" id="desc" placeholder="Description" required>
+        <input type="number" id="amount" placeholder="Amount" required>
+        <button type="submit">Add</button>
+      </form>
+    </section>
+
+    <!-- Transaction List -->
+    <section>
+      <h2>Transactions</h2>
+      <input type="text" id="search" placeholder="Search...">
+      <div class="transaction-list" id="transactionList"></div>
+    </section>
+
+    <!-- Charts -->
+    <section>
+      <h2>Expense Breakdown</h2>
+      <canvas id="pieChart"></canvas>
+      <h2>Income vs Expense</h2>
+      <canvas id="barChart"></canvas>
+    </section>
+
+    <!-- Budget Progress -->
+    <section>
+      <h2>Budget Goal</h2>
+      <input type="number" id="budgetGoal" placeholder="Enter your budget goal">
+      <div class="progress-bar">
+        <div class="progress" id="progress"></div>
+      </div>
+      <p id="budgetText">0% of goal achieved</p>
+    </section>
+
+    <!-- Export -->
+    <section>
+      <h2>Export Data</h2>
+      <button onclick="exportCSV()">📂 Export CSV</button>
+      <button onclick="exportJSON()">📂 Export JSON</button>
+    </section>
+  </main>
+
+  <footer>
+    <p>📊 Student Finance Tracker | Built for Students</p>
+  </footer>
+
+  <script>
+    let transactions = JSON.parse(localStorage.getItem("transactions")) || [];
+
+    const form = document.getElementById("transactionForm");
+    const transactionList = document.getElementById("transactionList");
+    const pieChartCtx = document.getElementById("pieChart").getContext("2d");
+    const barChartCtx = document.getElementById("barChart").getContext("2d");
+    const progressBar = document.getElementById("progress");
+    const budgetText = document.getElementById("budgetText");
+    const searchInput = document.getElementById("search");
+
+    let pieChart, barChart;
+
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const type = document.getElementById("type").value;
+      const desc = document.getElementById("desc").value;
+      const amount = parseFloat(document.getElementById("amount").value);
+
+      transactions.push({ type, desc, amount });
+      localStorage.setItem("transactions", JSON.stringify(transactions));
+      form.reset();
+      render();
+    });
+
+    function render() {
+      // Transaction List
+      const searchTerm = searchInput.value.toLowerCase();
+      transactionList.innerHTML = "";
+      transactions
+        .filter(t => t.desc.toLowerCase().includes(searchTerm))
+        .forEach((t, i) => {
+          const div = document.createElement("div");
+          div.className = `transaction ${t.type}`;
+          div.innerHTML = `<span>${t.desc} - $${t.amount}</span> 
+                           <button onclick="deleteTransaction(${i})">❌</button>`;
+          transactionList.appendChild(div);
+        });
+
+      // Charts
+      const income = transactions.filter(t => t.type === "income").reduce((a,b) => a+b.amount, 0);
+      const expense = transactions.filter(t => t.type === "expense").reduce((a,b) => a+b.amount, 0);
+
+      if (pieChart) pieChart.destroy();
+      pieChart = new Chart(pieChartCtx, {
+        type: 'pie',
+        data: {
+          labels: ['Income', 'Expense'],
+          datasets: [{
+            data: [income, expense],
+            backgroundColor: ['#2ecc71', '#e74c3c']
+          }]
+        }
+      });
+
+      if (barChart) barChart.destroy();
+      barChart = new Chart(barChartCtx, {
+        type: 'bar',
+        data: {
+          labels: ['Income', 'Expense'],
+          datasets: [{
+            label: 'Amount',
+            data: [income, expense],
+            backgroundColor: ['#2ecc71', '#e74c3c']
+          }]
+        }
+      });
+
+      // Budget
+      const goal = parseFloat(document.getElementById("budgetGoal").value) || 0;
+      if (goal > 0) {
+        const percent = Math.min((income - expense) / goal * 100, 100);
+        progressBar.style.width = percent + "%";
+        budgetText.textContent = `${percent.toFixed(1)}% of goal achieved`;
+      }
+    }
+
+    function deleteTransaction(index) {
+      transactions.splice(index, 1);
+      localStorage.setItem("transactions", JSON.stringify(transactions));
+      render();
+    }
+
+    function toggleDarkMode() {
+      document.body.classList.toggle("dark");
+    }
+
+    function exportCSV() {
+      let csv = "Type,Description,Amount\n";
+      transactions.forEach(t => {
+        csv += `${t.type},${t.desc},${t.amount}\n`;
+      });
+      const blob = new Blob([csv], { type: "text/csv" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "finance.csv";
+      link.click();
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(transactions, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "finance.json";
+      link.click();
+    }
+
+    searchInput.addEventListener("input", render);
+
+    render();
+  </script>
+</body>
+</html>
+
+
+
+
